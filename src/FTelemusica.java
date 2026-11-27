@@ -3,6 +3,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.io.IOException;
+import java.util.ArrayList;
 import javax.swing.BorderFactory;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
@@ -15,7 +16,9 @@ public class FTelemusica extends javax.swing.JFrame {
     Conexion2 cnx = new Conexion2();
     String canciones = "SELECT * FROM canciones ORDER BY titulo";
     String versiones = "SELECT * FROM versiones WHERE canciones_idcanciones = '%s' ";
-    String interpretaciones = "SELECT idversiones, nombrea, rol FROM rolas WHERE versiones_idversiones = '%s' ";
+    String interpretaciones = "SELECT versiones_idversiones, artistas_idartistas, nombrea, rol FROM rolas WHERE versiones_idversiones = '%s'";
+
+    ArrayList<String> idsArtistas = new ArrayList<>();
 
     public FTelemusica() {
         initComponents();
@@ -23,6 +26,7 @@ public class FTelemusica extends javax.swing.JFrame {
         ajustesUI();
 
         if (cnx.conectar("localhost", "telemusica", "root", "") == 1) {
+            cargarArtistas();
             cnx.entablar(canciones, TCanciones, 20, 40, 40);
             cascada();
         } else {
@@ -114,6 +118,11 @@ public class FTelemusica extends javax.swing.JFrame {
 
         BNuevo.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagenes/new2.png"))); // NOI18N
         BNuevo.setToolTipText("Nuevo registro");
+        BNuevo.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                BNuevoActionPerformed(evt);
+            }
+        });
         jPanel2.add(BNuevo);
 
         BRegistrar.setIcon(new javax.swing.ImageIcon(getClass().getResource("/imagenes/add1.png"))); // NOI18N
@@ -303,6 +312,11 @@ public class FTelemusica extends javax.swing.JFrame {
         BAgregarVersion.setBackground(new java.awt.Color(25, 118, 210));
         BAgregarVersion.setForeground(new java.awt.Color(255, 255, 255));
         BAgregarVersion.setText("Agregar versión");
+        BAgregarVersion.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                BAgregarVersionActionPerformed(evt);
+            }
+        });
 
         jLabel11.setBackground(new java.awt.Color(30, 41, 59));
         jLabel11.setFont(new java.awt.Font("Segoe UI", 1, 15)); // NOI18N
@@ -385,6 +399,11 @@ public class FTelemusica extends javax.swing.JFrame {
         BAgregarInterprete.setBackground(new java.awt.Color(25, 118, 210));
         BAgregarInterprete.setForeground(new java.awt.Color(255, 255, 255));
         BAgregarInterprete.setText("Agregar intérprete");
+        BAgregarInterprete.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                BAgregarInterpreteActionPerformed(evt);
+            }
+        });
 
         jLabel12.setBackground(new java.awt.Color(30, 41, 59));
         jLabel12.setFont(new java.awt.Font("Segoe UI", 1, 15)); // NOI18N
@@ -467,52 +486,71 @@ public class FTelemusica extends javax.swing.JFrame {
     }// </editor-fold>//GEN-END:initComponents
 
     private void BRegistrarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BRegistrarActionPerformed
+        if (TID.getText().trim().isEmpty()
+                || TTitulo.getText().trim().isEmpty()
+                || TAutor.getText().trim().isEmpty()) {
+
+            JOptionPane.showMessageDialog(this, "Completa todos los campos.");
+            return;
+        }
+
         Object[] res = cnx.ejecutarCRUD(
                 "gestionar_cancion",
                 new Object[]{
                     "I",
-                    TID.getText(),
-                    TTitulo.getText(),
-                    TAutor.getText()
+                    TID.getText().trim(),
+                    TTitulo.getText().trim(),
+                    TAutor.getText().trim()
                 }
         );
 
-        if (Integer.parseInt(res[0].toString()) == 1) {
-            //recargar la tabla de canciones
-            cnx.entablar(canciones, TCanciones);
-        }
-
         JOptionPane.showMessageDialog(this, res[1]);
+
+        if (Integer.parseInt(res[0].toString()) == 1) {
+            cnx.entablar(canciones, TCanciones);
+            limpiarCampos();
+        }
 
     }//GEN-LAST:event_BRegistrarActionPerformed
 
     private void TCancionesMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_TCancionesMousePressed
-        // TODO add your handling code here:
-        DefaultTableModel modelo = (DefaultTableModel) TCanciones.getModel();
-        int ren = TCanciones.getSelectedRow();
+        // TODO add your handling code here:                                    
 
-        if (ren >= 0) {
-            String id = modelo.getValueAt(ren, 0).toString();
-            String sql = String.format(versiones, id);
-            cnx.entablar(sql, TVersiones);
+    int fila = TCanciones.getSelectedRow();
 
-            // Verificar que TVersiones realmente recibió filas antes de seleccionar la 0
-            if (TVersiones.getRowCount() > 0) {
-                TVersiones.setRowSelectionInterval(0, 0);
-                int renV = TVersiones.getSelectedRow();
+    if (fila >= 0) {
 
-                if (renV >= 0) {
-                    // Leer directamente de TVersiones (o re-obtener su modelo actualizado) y usar renV
-                    String idV = TVersiones.getValueAt(renV, 0).toString();
-                    String sqlV = String.format(interpretaciones, idV);
-                    cnx.entablar(sqlV, TInterpretes);
-                }
-            } else {
-                // Limpiar TInterpretes si la canción no tiene versiones
-                ((DefaultTableModel) TInterpretes.getModel()).setRowCount(0);
+        // Obtener los datos de la canción seleccionada
+        TID.setText(TCanciones.getValueAt(fila, 0).toString());
+        TTitulo.setText(TCanciones.getValueAt(fila, 1).toString());
+        TAutor.setText(TCanciones.getValueAt(fila, 2).toString());
+
+        // Cargar las versiones de la canción
+        String id = TID.getText();
+        String sql = String.format(versiones, id);
+        cnx.entablar(sql, TVersiones);
+
+        // Si hay versiones, seleccionar la primera
+        if (TVersiones.getRowCount() > 0) {
+
+            TVersiones.setRowSelectionInterval(0, 0);
+
+            int filaV = TVersiones.getSelectedRow();
+
+            String idVersion = TVersiones.getValueAt(filaV, 0).toString();
+
+            // Cargar los intérpretes de esa versión
+            String sqlV = String.format(interpretaciones, idVersion);
+            cnx.entablar(sqlV, TInterpretes);
+
+        } else {
+
+            // Si no hay versiones, limpiar la tabla de intérpretes
+            TInterpretes.setModel(new DefaultTableModel());
             }
+        
+    }
 
-        }
     }//GEN-LAST:event_TCancionesMousePressed
 
     private void TVersionesMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_TVersionesMousePressed
@@ -531,42 +569,314 @@ public class FTelemusica extends javax.swing.JFrame {
 
     private void TInterpretesMousePressed(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_TInterpretesMousePressed
         // TODO add your handling code here:
+        int fila = TInterpretes.getSelectedRow();
+
+        if (fila >= 0) {
+            CBArtista.setSelectedItem(
+                    TInterpretes.getValueAt(fila, 2).toString()
+            );
+
+            CBRol.setSelectedItem(
+                    TInterpretes.getValueAt(fila, 3).toString()
+            );
+        }
     }//GEN-LAST:event_TInterpretesMousePressed
 
     private void BEditarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BEditarActionPerformed
         // TODO add your handling code here:
-        Object[] res = cnx.ejecutarCRUD(
-                "gestionar_cancion",
-                new Object[]{
-                    "U",
-                    TID.getText(),
-                    TTitulo.getText(),
-                    TAutor.getText()
-                }
-        );
 
-        if (Integer.parseInt(res[0].toString()) == 1) {
-            //recargar la tabla de canciones
+        int fila;
+        Object[] res;
+
+        // 1. ACTUALIZAR CANCIÓN
+        fila = TCanciones.getSelectedRow();
+
+        if (fila != -1) {
+
+            String idCancion = TCanciones.getValueAt(fila, 0).toString();
+
+            res = cnx.ejecutarCRUD(
+                    "gestionar_cancion",
+                    new Object[]{
+                        "U",
+                        idCancion,
+                        TTitulo.getText(),
+                        TAutor.getText()
+                    }
+            );
+
+            if (res[0].toString().equals("1")) {
+                cnx.entablar(canciones, TCanciones);
+            }
+
+            JOptionPane.showMessageDialog(this, res[1].toString());
+            return;
         }
 
-        JOptionPane.showMessageDialog(this, res[1]);
+        // 2. ACTUALIZAR VERSIÓN
+        fila = TVersiones.getSelectedRow();
+
+        if (fila != -1) {
+
+            String idVersion = TVersiones.getValueAt(fila, 0).toString();
+            String idCancion = TVersiones.getValueAt(fila, 3).toString();
+
+            res = cnx.ejecutarCRUD(
+                    "gestionar_version",
+                    new Object[]{
+                        "U",
+                        Integer.parseInt(idVersion),
+                        TGenero.getText(),
+                        Integer.parseInt(SDuracion.getValue().toString()),
+                        idCancion
+                    }
+            );
+
+            if (res[0].toString().equals("1")) {
+                cnx.entablar(String.format(versiones, idCancion), TVersiones);
+                cnx.entablar(String.format(interpretaciones, idVersion), TInterpretes);
+            }
+
+            JOptionPane.showMessageDialog(this, res[1].toString());
+            return;
+        }
+
+        // 3. ACTUALIZAR INTERPRETACIÓN
+        fila = TInterpretes.getSelectedRow();
+
+        if (fila != -1) {
+
+            String idVersion = TInterpretes.getValueAt(fila, 0).toString();
+            String artistaAnterior = TInterpretes.getValueAt(fila, 1).toString();
+
+            int indice = CBArtista.getSelectedIndex();
+
+            if (indice < 0) {
+                JOptionPane.showMessageDialog(this, "Selecciona un artista");
+                return;
+            }
+
+            String artistaNuevo = idsArtistas.get(indice);
+            String rol = CBRol.getSelectedItem().toString();
+
+            if (artistaAnterior.equals(artistaNuevo)) {
+
+                res = cnx.ejecutarCRUD(
+                        "gestionar_interpretacion",
+                        new Object[]{
+                            "U",
+                            Integer.parseInt(idVersion),
+                            artistaAnterior,
+                            rol
+                        }
+                );
+
+            } else {
+
+                res = cnx.ejecutarCRUD(
+                        "gestionar_interpretacion",
+                        new Object[]{
+                            "D",
+                            Integer.parseInt(idVersion),
+                            artistaAnterior,
+                            ""
+                        }
+                );
+
+                if (res[0].toString().equals("1")) {
+                    res = cnx.ejecutarCRUD(
+                            "gestionar_interpretacion",
+                            new Object[]{
+                                "I",
+                                Integer.parseInt(idVersion),
+                                artistaNuevo,
+                                rol
+                            }
+                    );
+                }
+            }
+
+            if (res[0].toString().equals("1")) {
+                cnx.entablar(String.format(interpretaciones, idVersion), TInterpretes);
+            }
+
+            JOptionPane.showMessageDialog(this, res[1].toString());
+            return;
+        }
+
+        JOptionPane.showMessageDialog(this, "Selecciona un registro para editar");
+
+
     }//GEN-LAST:event_BEditarActionPerformed
 
     private void BBorrarActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BBorrarActionPerformed
         // TODO add your handling code here:
-        Object[] res = cnx.ejecutarCRUD(
-                "gestionar_cancion",
-                new Object[]{
-                    "D",
-                    TID.getText(),}
-        );
+        int filaI = TInterpretes.getSelectedRow();
+        int filaV = TVersiones.getSelectedRow();
+        int filaC = TCanciones.getSelectedRow();
 
-        if (Integer.parseInt(res[0].toString()) == 1) {
-            //recargar la tabla de canciones
+        Object[] res;
+
+        if (filaI >= 0) {
+            String idVersion = TInterpretes.getValueAt(filaI, 0).toString();
+            String idArtista = TInterpretes.getValueAt(filaI, 1).toString();
+
+            int confirmar = JOptionPane.showConfirmDialog(this,
+                    "¿Deseas borrar esta interpretación?",
+                    "Confirmar eliminación", JOptionPane.YES_NO_OPTION);
+
+            if (confirmar != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            res = cnx.ejecutarCRUD("gestionar_interpretacion",
+                    new Object[]{"D", Integer.parseInt(idVersion), idArtista, ""});
+
+            cnx.entablar(String.format(interpretaciones, idVersion), TInterpretes);
+
+        } else if (filaV >= 0) {
+            String idVersion = TVersiones.getValueAt(filaV, 0).toString();
+            String idCancion = TVersiones.getValueAt(filaV, 3).toString();
+
+            ArrayList<ArrayList<String>> datos = cnx.consultar(
+                    "SELECT versiones_idversiones FROM interpretaciones "
+                    + "WHERE versiones_idversiones = '" + idVersion + "'");
+
+            if (datos.size() > 1) {
+                JOptionPane.showMessageDialog(this,
+                        "No puedes borrar esta versión porque tiene interpretaciones");
+                return;
+            }
+
+            int confirmar = JOptionPane.showConfirmDialog(this,
+                    "¿Deseas borrar esta versión?",
+                    "Confirmar eliminación", JOptionPane.YES_NO_OPTION);
+
+            if (confirmar != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            res = cnx.ejecutarCRUD("gestionar_version",
+                    new Object[]{"D", Integer.parseInt(idVersion), "", 0, idCancion});
+
+            cnx.entablar(String.format(versiones, idCancion), TVersiones);
+            TInterpretes.setModel(new DefaultTableModel());
+
+        } else if (filaC >= 0) {
+            String idCancion = TCanciones.getValueAt(filaC, 0).toString();
+
+            ArrayList<ArrayList<String>> datos = cnx.consultar(
+                    "SELECT idversiones FROM versiones "
+                    + "WHERE canciones_idcanciones = '" + idCancion + "'");
+
+            if (datos.size() > 1) {
+                JOptionPane.showMessageDialog(this,
+                        "No puedes borrar esta canción porque tiene versiones");
+                return;
+            }
+
+            int confirmar = JOptionPane.showConfirmDialog(this,
+                    "¿Deseas borrar esta canción?",
+                    "Confirmar eliminación", JOptionPane.YES_NO_OPTION);
+
+            if (confirmar != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            res = cnx.ejecutarCRUD("gestionar_cancion",
+                    new Object[]{"D", idCancion, "", ""});
+
+            cnx.entablar(canciones, TCanciones);
+            TVersiones.setModel(new DefaultTableModel());
+            TInterpretes.setModel(new DefaultTableModel());
+
+        } else {
+            JOptionPane.showMessageDialog(this, "Selecciona un registro para borrar");
+            return;
         }
 
-        JOptionPane.showMessageDialog(this, res[1]);
+        if (res != null) {
+            JOptionPane.showMessageDialog(this, res[1].toString());
+        }
+
     }//GEN-LAST:event_BBorrarActionPerformed
+
+    private void BNuevoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BNuevoActionPerformed
+        // TODO add your handling code here:
+        limpiarCampos();
+    }//GEN-LAST:event_BNuevoActionPerformed
+
+    private void BAgregarVersionActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BAgregarVersionActionPerformed
+        // TODO add your handling code here:
+        if (TID.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Selecciona una canción primero.");
+            return;
+        }
+
+        if (TGenero.getText().trim().isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Escribe el género de la versión.");
+            return;
+        }
+
+        Object[] res = cnx.ejecutarCRUD(
+                "gestionar_version",
+                new Object[]{
+                    "I",
+                    0,
+                    TGenero.getText().trim(),
+                    Integer.parseInt(SDuracion.getValue().toString()),
+                    TID.getText()
+                }
+        );
+
+        JOptionPane.showMessageDialog(this, res[1]);
+
+        if (Integer.parseInt(res[0].toString()) == 1) {
+            cnx.entablar(String.format(versiones, TID.getText()), TVersiones);
+            TInterpretes.setModel(new DefaultTableModel());
+        }
+    }//GEN-LAST:event_BAgregarVersionActionPerformed
+
+    private void BAgregarInterpreteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_BAgregarInterpreteActionPerformed
+        // TODO add your handling code here:
+        int fila = TVersiones.getSelectedRow();
+
+        if (fila < 0) {
+            JOptionPane.showMessageDialog(this, "Selecciona una versión primero.");
+            return;
+        }
+
+        int indice = CBArtista.getSelectedIndex();
+
+        if (indice < 0) {
+            JOptionPane.showMessageDialog(this, "Selecciona un artista.");
+            return;
+        }
+
+        String idVersion = TVersiones.getValueAt(fila, 0).toString();
+        String idArtista = idsArtistas.get(indice);
+        String rol = CBRol.getSelectedItem().toString().toLowerCase();
+
+        Object[] res = cnx.ejecutarCRUD(
+                "gestionar_interpretacion",
+                new Object[]{
+                    "I",
+                    Integer.parseInt(idVersion),
+                    idArtista,
+                    rol
+                }
+        );
+
+        JOptionPane.showMessageDialog(this, res[1]);
+
+        if (Integer.parseInt(res[0].toString()) == 1) {
+            cnx.entablar(
+                    String.format(interpretaciones, idVersion),
+                    TInterpretes
+            );
+        }
+
+    }//GEN-LAST:event_BAgregarInterpreteActionPerformed
 
     public static void main(String args[]) {
         try {
@@ -681,27 +991,74 @@ public class FTelemusica extends javax.swing.JFrame {
     }
 
     public void cascada() {
-        DefaultTableModel modeloC = (DefaultTableModel) TCanciones.getModel();
-        DefaultTableModel modeloV = (DefaultTableModel) TVersiones.getModel();
-
         cnx.entablar(canciones, TCanciones);
-        TCanciones.setRowSelectionInterval(0, 0);
-        int ren = TCanciones.getSelectedRow();
-        if (ren >= 0) {
-            String id = modeloC.getValueAt(ren, 0).toString();
-            String sql = String.format(versiones, id);
-            cnx.entablar(sql, TVersiones);
 
-            TVersiones.setRowSelectionInterval(0, 0);
-            int renV = TVersiones.getSelectedRow();
-            if (renV >= 0) {
-                String idV = modeloV.getValueAt(ren, 0).toString();
-                String sqlV = String.format(interpretaciones, idV);
-                cnx.entablar(sqlV, TInterpretes);
+        TVersiones.setModel(new DefaultTableModel());
+        TInterpretes.setModel(new DefaultTableModel());
 
+        TID.setText("");
+        TTitulo.setText("");
+        TAutor.setText("");
+        TGenero.setText("");
+        SDuracion.setValue(60);
+
+        if (TCanciones.getRowCount() > 0) {
+            TCanciones.setRowSelectionInterval(0, 0);
+
+            TID.setText(TCanciones.getValueAt(0, 0).toString());
+            TTitulo.setText(TCanciones.getValueAt(0, 1).toString());
+            TAutor.setText(TCanciones.getValueAt(0, 2).toString());
+
+            String id = TID.getText();
+
+            cnx.entablar(String.format(versiones, id), TVersiones);
+
+            if (TVersiones.getRowCount() > 0) {
+                TVersiones.setRowSelectionInterval(0, 0);
+
+                TGenero.setText(TVersiones.getValueAt(0, 1).toString());
+                SDuracion.setValue(
+                        Integer.parseInt(TVersiones.getValueAt(0, 2).toString())
+                );
+
+                String idV = TVersiones.getValueAt(0, 0).toString();
+
+                cnx.entablar(String.format(interpretaciones, idV), TInterpretes);
+
+                if (TInterpretes.getRowCount() > 0) {
+                    TInterpretes.setRowSelectionInterval(0, 0);
+
+                    CBArtista.setSelectedItem(TInterpretes.getValueAt(0, 2).toString());
+                    CBRol.setSelectedItem(TInterpretes.getValueAt(0, 3).toString());
+                }
             }
-
         }
+    }
+
+    private void cargarArtistas() {
+        ArrayList<ArrayList<String>> datos = cnx.consultar(
+                "SELECT idartistas, nombrea FROM artistas ORDER BY nombrea"
+        );
+
+        CBArtista.removeAllItems();
+        idsArtistas.clear();
+
+        for (int i = 1; i < datos.size(); i++) {
+            idsArtistas.add(datos.get(i).get(0));
+            CBArtista.addItem(datos.get(i).get(1));
+        }
+    }
+
+    private void limpiarCampos() {
+        TID.setText("");
+        TTitulo.setText("");
+        TAutor.setText("");
+        TGenero.setText("");
+        SDuracion.setValue(60);
+
+        TCanciones.clearSelection();
+        TVersiones.setModel(new DefaultTableModel());
+        TInterpretes.setModel(new DefaultTableModel());
     }
 
 }
